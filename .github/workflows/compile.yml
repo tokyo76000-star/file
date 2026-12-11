@@ -109,12 +109,20 @@ jobs:
             fb = fb.replace("browser_nfiles = setFileList(path, ext, files, cnfmode);", "browser_nfiles = ule_reorder_root_list(path, files, setFileList(path, ext, files, cnfmode));")
         open("src/filer_browser.c", "w", encoding="utf-8", newline="\n").write(fb)
 
-        # 终极强迫症 Hook：强制清掉后面跟着的 "..."、修复乱码，并给“高级设置”前边补个空格对齐主菜单！
+        # 终极强迫症 Hook：强制清掉后面跟着的 "..."、修复乱码，并汉化主界面底部 3 条机型信息！
         if os.path.exists("src/draw_text.c"):
             dt = open("src/draw_text.c", "r", encoding="utf-8").read()
             hook = """
         int printXY(const char *s, int x, int y, u64 colour, int draw, int space) {
             char fixed[128];
+            const char *_hp = s;
+            int _hlead = 0;
+            if (_hp != NULL) {
+                while (*_hp == ' ') {
+                    _hp++;
+                    _hlead++;
+                }
+            }
             if (s != NULL && strstr(s, "Advanced Settings") != NULL) {
                 snprintf(fixed, sizeof(fixed), "  高级设置");
                 s = fixed;
@@ -135,6 +143,15 @@ jobs:
                 s = fixed;
             } else if (s != NULL && strstr(s, "Hide MC/MMCE") != NULL) {
                 snprintf(fixed, sizeof(fixed), " 隐藏空记忆卡/MMCE:");
+                s = fixed;
+            } else if (_hp != NULL && strncmp(_hp, "MODEL:", 6) == 0 && (_hp[6] == ' ' || _hp[6] == '\\0')) {
+                snprintf(fixed, sizeof(fixed), "%.*s主机型号:%s", _hlead, s, _hp + 6);
+                s = fixed;
+            } else if (_hp != NULL && strncmp(_hp, "BOOTROM:", 8) == 0 && (_hp[8] == ' ' || _hp[8] == '\\0')) {
+                snprintf(fixed, sizeof(fixed), "%.*sBIOS版本:%s", _hlead, s, _hp + 8);
+                s = fixed;
+            } else if (_hp != NULL && strncmp(_hp, "DVD:", 4) == 0 && (_hp[4] == ' ' || _hp[4] == '\\0')) {
+                snprintf(fixed, sizeof(fixed), "%.*sDVD 版本:%s", _hlead, s, _hp + 4);
                 s = fixed;
             } else if (s != NULL && strstr(s, "...") != NULL) {
                 // 如果其他菜单项带 ... 也一起拔掉，只留纯净的中文
