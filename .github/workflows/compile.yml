@@ -167,13 +167,13 @@ jobs:
 
         if os.path.exists("src/main_title.c"):
             mt = open("src/main_title.c", "r", encoding="utf-8", errors="ignore").read()
-            tz_marker = "/* TZ_UTC9_FIX */"
+            tz_marker = "/* TZ_UTC8_FIX */"
             if tz_marker not in mt:
                 target = 'snprintf(dst, dst_size, "%02d:%02d:%02d %s", hour12, minute, second, suffix);'
                 if target in mt:
                     patch = f"""{tz_marker}
             {{
-                int _h24 = (hour + 9) % 24;
+                int _h24 = (hour + 8) % 24;
                 hour = _h24;
                 suffix = (_h24 >= 12) ? "PM" : "AM";
                 hour12 = _h24 % 12;
@@ -184,7 +184,7 @@ jobs:
                 target24 = 'snprintf(dst, dst_size, "%02d:%02d:%02d", hour, minute, second);'
                 if target24 in mt:
                     patch24 = f"""{tz_marker}
-            hour = (hour + 9) % 24;
+            hour = (hour + 8) % 24;
             {target24}"""
                     mt = mt.replace(target24, patch24, 1)
                 open("src/main_title.c", "w", encoding="utf-8", newline="\n").write(mt)
