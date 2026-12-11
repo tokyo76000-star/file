@@ -77,8 +77,8 @@ jobs:
 
         if os.path.exists("Lang/ENG.LNG"):
             t = open("Lang/ENG.LNG", "r", encoding="utf-8").read().replace('"返回主机界面"', '"返回主界面"')
-            t = re.sub(r'lang\(\s*53\s*,\s*Add\s*,\s*"[^"]*"\s*\)', 'lang(53, Add, "向前")', t)
-            t = re.sub(r'lang\(\s*54\s*,\s*Subtract\s*,\s*"[^"]*"\s*\)', 'lang(54, Subtract, "向后")', t)
+            t = re.sub(r'lang\(\s*53\s*,\s*Add\s*,\s*"[^"]*"\s*\)', 'lang(53, Add, "向后")', t)
+            t = re.sub(r'lang\(\s*54\s*,\s*Subtract\s*,\s*"[^"]*"\s*\)', 'lang(54, Subtract, "向前")', t)
             t = re.sub(r'lang\(\s*131\s*,\s*Save_to\s*,\s*"[^"]*"\s*\)', 'lang(131, Save_to, "保存到")', t)
             open("Lang/ENG.LNG", "w", encoding="utf-8", newline="\n").write(t)
             empty_lng = re.sub(r'(lang\(\s*\d+\s*,\s*[A-Za-z0-9_]+\s*,\s*)"[^"]*"(\s*\))', r'\1""\2', t)
@@ -119,7 +119,7 @@ jobs:
                 snprintf(fixed, sizeof(fixed), "  高级设置");
                 s = fixed;
             } else if (s != NULL && (strstr(s, "Save to") != NULL || strstr(s, "保存亭") != NULL || strstr(s, "保存到") != NULL)) {
-                snprintf(fixed, sizeof(fixed), " 保存到");
+                snprintf(fixed, sizeof(fixed), "  保存到");
                 s = fixed;
             } else if (s != NULL && strstr(s, "Disable EMBER") != NULL) {
                 snprintf(fixed, sizeof(fixed), " 禁用 EMBER 支持:");
