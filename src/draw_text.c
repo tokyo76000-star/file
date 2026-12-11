@@ -181,16 +181,40 @@ int printXY(const char *s, int x, int y, u64 colour, int draw, int space)
 	unsigned int c1, c2, cp;
 	int i;
 	int text_spacing = 8;
+	int vis_cols = 0;
 
 	if (!s)
 		return x;
 
+	for (i = 0; s[i] != 0;) {
+		const unsigned char *u = (const unsigned char *)&s[i];
+		if (u[0] == 0xFF && u[1] != 0) {
+			vis_cols += 2;
+			i += 2;
+		} else if (u[0] < 0x80) {
+			vis_cols += 1;
+			i += 1;
+		} else if ((u[0] & 0xE0) == 0xC0 && (u[1] & 0xC0) == 0x80) {
+			vis_cols += 2;
+			i += 2;
+		} else if ((u[0] & 0xF0) == 0xE0 && (u[1] & 0xC0) == 0x80 && (u[2] & 0xC0) == 0x80) {
+			vis_cols += 2;
+			i += 3;
+		} else if ((u[0] & 0xF8) == 0xF0 && (u[1] & 0xC0) == 0x80 && (u[2] & 0xC0) == 0x80 && (u[3] & 0xC0) == 0x80) {
+			vis_cols += 2;
+			i += 4;
+		} else {
+			vis_cols += 1;
+			i += 1;
+		}
+	}
+
 	if (space > 0) {
-		while ((strlen(s) * text_spacing) > space)
+		while ((vis_cols * text_spacing) > space)
 			if (--text_spacing <= 5)
 				break;
 	} else {
-		while ((strlen(s) * text_spacing) > SCREEN_WIDTH - SCREEN_MARGIN - FONT_WIDTH * 2)
+		while ((vis_cols * text_spacing) > SCREEN_WIDTH - SCREEN_MARGIN - FONT_WIDTH * 2)
 			if (--text_spacing <= 5)
 				break;
 	}
