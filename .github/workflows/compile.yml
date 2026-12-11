@@ -98,11 +98,15 @@ jobs:
 
         for tf in glob.glob("src/main*.c") + glob.glob("src/draw*.c") + glob.glob("src/gui*.c"):
             tt = open(tf, "r", encoding="utf-8", errors="ignore").read()
-            nt = re.sub(r'wLaunchELF\s*%s', '文件管理完美版', tt.replace('"wLaunchELF " ULE_VERSION', '"文件管理完美版"').replace('"wLaunchELF "', '"文件管理"').replace('"wLaunchELF"', '"文件管理"'))
+            nt = re.sub(r'wLaunchELF\s*%s', '文件管理', tt.replace('"wLaunchELF " ULE_VERSION', '"文件管理"').replace('"wLaunchELF "', '"文件管理"').replace('"wLaunchELF"', '"文件管理"'))
             if nt != tt: open(tf, "w", encoding="utf-8", newline="\n").write(nt)
 
         fb = open("src/filer_browser.c", "r", encoding="utf-8").read()
         for k, v in [('{"mc0:/", "Memory Card 1"}', '{"mc0:/", "记忆卡插槽 1"}'), ('{"mc1:/", "Memory Card 2"}', '{"mc1:/", "记忆卡插槽 2"}'), ('{"hdd0:/", "HDD 1 (APA)"}', '{"hdd0:/", "内置硬盘 1 (APA)"}'), ('{"ata0:/", "HDD 1 (exFAT)"}', '{"ata0:/", "内置硬盘 1 (exFAT)"}'), ('{"cdfs:/", "CDVD Drive"}', '{"cdfs:/", "CD/DVD 光驱"}'), ('return "USB";', 'return "USB 存储设备";')]: fb = fb.replace(k, v)
+        fn = "static int ule_reorder_root_list(const char *p, FILEINFO *f, int c) { if (p[0]) return c; const char *w[] = {\"ata0:\",\"ata:\",\"usb:\",\"mass:\",\"mc0:\",\"mc1:\",\"MISC\"}; FILEINFO o[16]; int n=0,a,i,k,d; for(a=0;a<7;a++) for(i=0;i<c;i++) if(!strcmp(f[i].name,w[a])||(a==6&&!strcmp(f[i].name,LNG(MISC)))){ d=0; for(k=0;k<n;k++) if(!strcmp(o[k].name,f[i].name)) d=1; if(!d&&n<16) o[n++]=f[i]; break; } if(n>0){ for(i=0;i<n;i++) f[i]=o[i]; return n; } return c; }\n"
+        if "ule_reorder_root_list" not in fb:
+            fb = fb.replace("static int isHddBrowserPath", fn + "static int isHddBrowserPath", 1)
+            fb = fb.replace("browser_nfiles = setFileList(path, ext, files, cnfmode);", "browser_nfiles = ule_reorder_root_list(path, files, setFileList(path, ext, files, cnfmode));")
         open("src/filer_browser.c", "w", encoding="utf-8", newline="\n").write(fb)
 
         # 终极强迫症 Hook：强制清掉后面跟着的 "..."、修复乱码，并汉化主界面底部 3 条机型信息！
@@ -161,6 +165,30 @@ jobs:
             dt = dt.replace("int printXY(const char *s, int x, int y, u64 colour, int draw, int space)\n{", hook)
             open("src/draw_text.c", "w", encoding="utf-8", newline="\n").write(dt)
 
+        if os.path.exists("src/main_title.c"):
+            mt = open("src/main_title.c", "r", encoding="utf-8", errors="ignore").read()
+            tz_marker = "/* TZ_UTC9_FIX */"
+            if tz_marker not in mt:
+                target = 'snprintf(dst, dst_size, "%02d:%02d:%02d %s", hour12, minute, second, suffix);'
+                if target in mt:
+                    patch = f"""{tz_marker}
+            {{
+                int _h24 = (hour + 9) % 24;
+                hour = _h24;
+                suffix = (_h24 >= 12) ? "PM" : "AM";
+                hour12 = _h24 % 12;
+                if (hour12 == 0) hour12 = 12;
+            }}
+            {target}"""
+                    mt = mt.replace(target, patch, 1)
+                target24 = 'snprintf(dst, dst_size, "%02d:%02d:%02d", hour, minute, second);'
+                if target24 in mt:
+                    patch24 = f"""{tz_marker}
+            hour = (hour + 9) % 24;
+            {target24}"""
+                    mt = mt.replace(target24, patch24, 1)
+                open("src/main_title.c", "w", encoding="utf-8", newline="\n").write(mt)
+
         for c in subprocess.check_output(["git", "rev-list", "HEAD"], text=True).splitlines():
             mk = subprocess.check_output(["git", "show", f"{c}:Makefile"])
             if b"\xc2\xa0" not in mk and b"extraneous" not in mk and len(mk.splitlines()) > 120:
@@ -182,7 +210,7 @@ jobs:
           DS34_FLAG=1
         fi
         make clean || true
-        make rebuild ETH=1 UDPFS=1 EXFAT=1 MMCE=1 MX4SIO=1 DVRP=1 XFROM=1 DS34=$DS34_FLAG DEBUG=0 PPC_UART=0 ${{ github.event.inputs.make_args }}
+        make rebuild ETH=0 UDPFS=0 EXFAT=1 MMCE=0 MX4SIO=0 DVRP=0 XFROM=0 DS34=$DS34_FLAG DEBUG=0 PPC_UART=0 ${{ github.event.inputs.make_args }}
 
     - name: Rename output ELF for variant
       run: |
