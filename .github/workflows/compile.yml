@@ -57,7 +57,7 @@ jobs:
         git clone --depth 1 -b iop-r0.15 https://github.com/fjtrujy/FatFs.git /tmp/ps2sdk/common/external_deps/fatfs
         sed -i 's/#define[[:space:]]*FF_LFN_UNICODE.*/#define FF_LFN_UNICODE 2/' /tmp/ps2sdk/common/external_deps/fatfs/source/include/ffconf.h
         make -C /tmp/ps2sdk/iop/fs/bdmfs_fatfs PS2SDKSRC=/tmp/ps2sdk
-        for dst in $(find /usr /local $PS2SDK$PS2DEV . -name "bdmfs_fatfs.irx" 2>/dev/null); do
+        for dst in $(find /usr /local $PS2SDK $PS2DEV . -name "bdmfs_fatfs.irx" 2>/dev/null); do
           cp -fv /tmp/ps2sdk/iop/fs/bdmfs_fatfs/irx/bdmfs_fatfs.irx "$dst" || true
         done
         mkdir -p $GITHUB_WORKSPACE/iop/__precompiled/
@@ -228,4 +228,38 @@ jobs:
 
         for c in subprocess.check_output(["git", "rev-list", "HEAD"], text=True).splitlines():
             mk = subprocess.check_output(["git", "show", f"{c}:Makefile"])
-            if
+            if b"\xc2\xa0" not in mk and b"extraneous" not in mk and len(mk.splitlines()) > 120:
+                cmk = mk.decode("utf-8", errors="ignore").replace("\r\n", "\n")
+                if "font_chs.o" not in cmk: cmk = cmk.replace("font_uLE.o", "font_uLE.o font_chs.o")
+                open("Makefile", "w", encoding="utf-8", newline="\n").write(cmk)
+                break
+        EOF
+        chmod +x scripts/ci/resolve_make_args.sh
+
+    - name: Generate Full CJK Font (src/font_chs.c)
+      run: |
+        python3 gen_chs_font.py
+
+    - name: Compile wLaunchELF
+      run: |
+        DS34_FLAG=0
+        if [ "${{ matrix.pad_profile }}" = "ds34" ]; then
+          DS34_FLAG=1
+        fi
+        make clean || true
+        make rebuild ETH=0 UDPFS=0 EXFAT=1 MMCE=0 MX4SIO=0 DVRP=0 XFROM=0 DS34=$DS34_FLAG DEBUG=0 PPC_UART=0 ${{ github.event.inputs.make_args }}
+
+    - name: Rename output ELF for variant
+      run: |
+        set -- BOOT*.ELF
+        if [ "$1" = 'BOOT*.ELF' ]; then
+          exit 1
+        fi
+        cp "$1" "WLE-${{ matrix.variant_name }}.ELF"
+
+    - name: Upload variants artifact ELF
+      uses: actions/upload-artifact@v4
+      with:
+        name: "WLE-${{ matrix.variant_name }}"
+        path: |
+          WLE-${{ matrix.variant_name }}.ELF
