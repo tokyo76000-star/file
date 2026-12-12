@@ -110,37 +110,10 @@ jobs:
 
         fb = open("src/filer_browser.c", "r", encoding="utf-8").read()
         for k, v in [('{"mc0:/", "Memory Card 1"}', '{"mc0:/", "记忆卡插槽 1"}'), ('{"mc1:/", "Memory Card 2"}', '{"mc1:/", "记忆卡插槽 2"}'), ('{"hdd0:/", "HDD 1 (APA)"}', '{"hdd0:/", "内置硬盘 1 (APA)"}'), ('{"ata0:/", "HDD 1 (exFAT)"}', '{"ata0:/", "内置硬盘 1 (exFAT)"}'), ('{"cdfs:/", "CDVD Drive"}', '{"cdfs:/", "CD/DVD 光驱"}'), ('return "USB";', 'return "USB 存储设备";')]: fb = fb.replace(k, v)
-        usb_fix = (
-            "static FILEINFO ule_cached_usb;\n"
-            "static int ule_has_cached_usb = 0;\n"
-            "static int ule_fix_usb_root(const char *p, FILEINFO *f, int c) {\n"
-            "    int i, has_usb = 0, misc_idx = -1;\n"
-            "    if (p[0]) return c;\n"
-            "    for (i = 0; i < c; i++) {\n"
-            "        if (!strcmp(f[i].name, \"usb:\") || !strcmp(f[i].name, \"mass:\")) {\n"
-            "            ule_cached_usb = f[i];\n"
-            "            ule_has_cached_usb = 1;\n"
-            "            has_usb = 1;\n"
-            "        }\n"
-            "        if (!strcmp(f[i].name, \"MISC\") || !strcmp(f[i].name, LNG(MISC)))\n"
-            "            misc_idx = i;\n"
-            "    }\n"
-            "    if (!has_usb && ule_has_cached_usb && c < 256) {\n"
-            "        if (misc_idx >= 0) {\n"
-            "            for (i = c; i > misc_idx; i--) f[i] = f[i - 1];\n"
-            "            f[misc_idx] = ule_cached_usb;\n"
-            "        } else {\n"
-            "            f[c] = ule_cached_usb;\n"
-            "        }\n"
-            "        c++;\n"
-            "    }\n"
-            "    return c;\n"
-            "}\n"
-        )
-        fn = "static int ule_reorder_root_list(const char *p, FILEINFO *f, int c) { if (p[0]) return c; const char *w[] = {\"ata0:\",\"ata:\",\"usb:\",\"mass:\",\"mc0:\",\"mc1:\",\"MISC\"}; FILEINFO o[16]; int n=0,a,i,k,d; for(a=0;a<7;a++) for(i=0;i<c;i++) if(!strcmp(f[i].name,w[a])||(a==6&&!strcmp(f[i].name,LNG(MISC)))){ d=0; for(k=0;k<n;k++) if(!strcmp(o[k].name,f[i].name)) d=1; if(!d&&n<16) o[n++]=f[i]; break; } if(n>0){ for(i=0;i<n;i++) f[i]=o[i]; return n; } return c; }\n"
+        fn = 'static int ule_reorder_root_list(const char *p, FILEINFO *f, int c) { if (p[0] || c <= 0) return c; const char *w[] = {"ata0:","ata:","usb:","mass:","mc0:","mc1:","MISC"}; FILEINFO o[16], u; int n=0,a,i,k,d,has_u=0; for(a=0;a<7;a++){ for(i=0;i<c;i++) if(!strcmp(f[i].name,w[a])||((a==2||a==3)&&(!strncmp(f[i].name,"usb",3)||!strncmp(f[i].name,"mass",4)))||(a==6&&!strcmp(f[i].name,LNG(MISC)))){ d=0; for(k=0;k<n;k++) if(!strcmp(o[k].name,f[i].name)) d=1; if(!d&&n<16){ o[n]=f[i]; if(a==2||a==3){ strcpy(o[n].name,"usb:"); has_u=1; } n++; } break; } if(a==3&&!has_u&&n<16){ u=f[0]; strcpy(u.name,"usb:"); o[n++]=u; has_u=1; } } if(n>0){ for(i=0;i<n;i++) f[i]=o[i]; return n; } return c; }\n'
         if "ule_reorder_root_list" not in fb:
-            fb = fb.replace("static int isHddBrowserPath", usb_fix + fn + "static int isHddBrowserPath", 1)
-            fb = fb.replace("browser_nfiles = setFileList(path, ext, files, cnfmode);", "browser_nfiles = ule_reorder_root_list(path, files, ule_fix_usb_root(path, files, setFileList(path, ext, files, cnfmode)));")
+            fb = fb.replace("static int isHddBrowserPath", fn + "static int isHddBrowserPath", 1)
+            fb = fb.replace("browser_nfiles = setFileList(path, ext, files, cnfmode);", "browser_nfiles = ule_reorder_root_list(path, files, setFileList(path, ext, files, cnfmode));")
         open("src/filer_browser.c", "w", encoding="utf-8", newline="\n").write(fb)
 
         # 终极强迫症 Hook：强制清掉后面跟着的 "..."、修复乱码，并汉化主界面底部 3 条机型信息！
@@ -208,21 +181,11 @@ jobs:
             if tz_marker not in mt:
                 target = 'snprintf(dst, dst_size, "%02d:%02d:%02d %s", hour12, minute, second, suffix);'
                 if target in mt:
-                    patch = f"""{tz_marker}
-            {{
-                int _h24 = (hour + 8) % 24;
-                hour = _h24;
-                suffix = (_h24 >= 12) ? "PM" : "AM";
-                hour12 = _h24 % 12;
-                if (hour12 == 0) hour12 = 12;
-            }}
-            {target}"""
+                    patch = tz_marker + ' { int _h24 = (hour + 8) % 24; hour = _h24; suffix = (_h24 >= 12) ? "PM" : "AM"; hour12 = _h24 % 12; if (hour12 == 0) hour12 = 12; } ' + target
                     mt = mt.replace(target, patch, 1)
                 target24 = 'snprintf(dst, dst_size, "%02d:%02d:%02d", hour, minute, second);'
                 if target24 in mt:
-                    patch24 = f"""{tz_marker}
-            hour = (hour + 8) % 24;
-            {target24}"""
+                    patch24 = tz_marker + ' hour = (hour + 8) % 24; ' + target24
                     mt = mt.replace(target24, patch24, 1)
                 open("src/main_title.c", "w", encoding="utf-8", newline="\n").write(mt)
 
