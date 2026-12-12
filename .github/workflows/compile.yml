@@ -92,6 +92,13 @@ jobs:
                 lc = lc.replace(f'"Lang/{o}"', '"Lang/ENG.LNG"').replace(f'"{o}"', '"ENG.LNG"')
             open("src/lang.c", "w", encoding="utf-8", newline="\n").write(re.sub(r'\bBUILTIN_LANGUAGE_COUNT\b', '1', lc))
 
+        if os.path.exists("src/config.c"):
+            cfg = open("src/config.c", "r", encoding="utf-8", errors="ignore").read()
+            cfg = cfg.replace('strcpy(c, "  Default: ");', 'strcpy(c, "  默认   : ");')
+            cfg = cfg.replace('strcpy(setting->LK_Path[SETTING_LK_TRIANGLE], setting->Misc_About_uLE);', 'setting->LK_Path[SETTING_LK_TRIANGLE][0] = 0;')
+            cfg = cfg.replace('setting->LK_Flag[SETTING_LK_TRIANGLE] = 1;', 'setting->LK_Flag[SETTING_LK_TRIANGLE] = 0;')
+            open("src/config.c", "w", encoding="utf-8", newline="\n").write(cfg)
+
         if os.path.exists("include/launchelf.h"):
             lh = open("include/launchelf.h", "r", encoding="utf-8").read()
             open("include/launchelf.h", "w", encoding="utf-8", newline="\n").write(re.sub(r'#define\s+ULE_VERSION\s+.*', '#define ULE_VERSION ""', lh))
@@ -143,6 +150,9 @@ jobs:
                 s = fixed;
             } else if (s != NULL && strstr(s, "Hide MC/MMCE") != NULL) {
                 snprintf(fixed, sizeof(fixed), " 隐藏空记忆卡/MMCE:");
+                s = fixed;
+            } else if (_hp != NULL && strncmp(_hp, "Default:", 8) == 0) {
+                snprintf(fixed, sizeof(fixed), "%.*s默认   :%s", _hlead, s, _hp + 8);
                 s = fixed;
             } else if (_hp != NULL && strncmp(_hp, "MODEL:", 6) == 0 && (_hp[6] == ' ' || _hp[6] == '\\0')) {
                 snprintf(fixed, sizeof(fixed), "%.*s主机型号:%s", _hlead, s, _hp + 6);
