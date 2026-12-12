@@ -57,7 +57,7 @@ jobs:
         git clone --depth 1 -b iop-r0.15 https://github.com/fjtrujy/FatFs.git /tmp/ps2sdk/common/external_deps/fatfs
         sed -i 's/#define[[:space:]]*FF_LFN_UNICODE.*/#define FF_LFN_UNICODE 2/' /tmp/ps2sdk/common/external_deps/fatfs/source/include/ffconf.h
         make -C /tmp/ps2sdk/iop/fs/bdmfs_fatfs PS2SDKSRC=/tmp/ps2sdk
-        for dst in $(find /usr /local $PS2SDK $PS2DEV . -name "bdmfs_fatfs.irx" 2>/dev/null); do
+        for dst in $(find /usr /local $PS2SDK$PS2DEV . -name "bdmfs_fatfs.irx" 2>/dev/null); do
           cp -fv /tmp/ps2sdk/iop/fs/bdmfs_fatfs/irx/bdmfs_fatfs.irx "$dst" || true
         done
         mkdir -p $GITHUB_WORKSPACE/iop/__precompiled/
@@ -110,10 +110,37 @@ jobs:
 
         fb = open("src/filer_browser.c", "r", encoding="utf-8").read()
         for k, v in [('{"mc0:/", "Memory Card 1"}', '{"mc0:/", "记忆卡插槽 1"}'), ('{"mc1:/", "Memory Card 2"}', '{"mc1:/", "记忆卡插槽 2"}'), ('{"hdd0:/", "HDD 1 (APA)"}', '{"hdd0:/", "内置硬盘 1 (APA)"}'), ('{"ata0:/", "HDD 1 (exFAT)"}', '{"ata0:/", "内置硬盘 1 (exFAT)"}'), ('{"cdfs:/", "CDVD Drive"}', '{"cdfs:/", "CD/DVD 光驱"}'), ('return "USB";', 'return "USB 存储设备";')]: fb = fb.replace(k, v)
+        usb_fix = (
+            "static FILEINFO ule_cached_usb;\n"
+            "static int ule_has_cached_usb = 0;\n"
+            "static int ule_fix_usb_root(const char *p, FILEINFO *f, int c) {\n"
+            "    int i, has_usb = 0, misc_idx = -1;\n"
+            "    if (p[0]) return c;\n"
+            "    for (i = 0; i < c; i++) {\n"
+            "        if (!strcmp(f[i].name, \"usb:\") || !strcmp(f[i].name, \"mass:\")) {\n"
+            "            ule_cached_usb = f[i];\n"
+            "            ule_has_cached_usb = 1;\n"
+            "            has_usb = 1;\n"
+            "        }\n"
+            "        if (!strcmp(f[i].name, \"MISC\") || !strcmp(f[i].name, LNG(MISC)))\n"
+            "            misc_idx = i;\n"
+            "    }\n"
+            "    if (!has_usb && ule_has_cached_usb && c < 256) {\n"
+            "        if (misc_idx >= 0) {\n"
+            "            for (i = c; i > misc_idx; i--) f[i] = f[i - 1];\n"
+            "            f[misc_idx] = ule_cached_usb;\n"
+            "        } else {\n"
+            "            f[c] = ule_cached_usb;\n"
+            "        }\n"
+            "        c++;\n"
+            "    }\n"
+            "    return c;\n"
+            "}\n"
+        )
         fn = "static int ule_reorder_root_list(const char *p, FILEINFO *f, int c) { if (p[0]) return c; const char *w[] = {\"ata0:\",\"ata:\",\"usb:\",\"mass:\",\"mc0:\",\"mc1:\",\"MISC\"}; FILEINFO o[16]; int n=0,a,i,k,d; for(a=0;a<7;a++) for(i=0;i<c;i++) if(!strcmp(f[i].name,w[a])||(a==6&&!strcmp(f[i].name,LNG(MISC)))){ d=0; for(k=0;k<n;k++) if(!strcmp(o[k].name,f[i].name)) d=1; if(!d&&n<16) o[n++]=f[i]; break; } if(n>0){ for(i=0;i<n;i++) f[i]=o[i]; return n; } return c; }\n"
         if "ule_reorder_root_list" not in fb:
-            fb = fb.replace("static int isHddBrowserPath", fn + "static int isHddBrowserPath", 1)
-            fb = fb.replace("browser_nfiles = setFileList(path, ext, files, cnfmode);", "browser_nfiles = ule_reorder_root_list(path, files, setFileList(path, ext, files, cnfmode));")
+            fb = fb.replace("static int isHddBrowserPath", usb_fix + fn + "static int isHddBrowserPath", 1)
+            fb = fb.replace("browser_nfiles = setFileList(path, ext, files, cnfmode);", "browser_nfiles = ule_reorder_root_list(path, files, ule_fix_usb_root(path, files, setFileList(path, ext, files, cnfmode)));")
         open("src/filer_browser.c", "w", encoding="utf-8", newline="\n").write(fb)
 
         # 终极强迫症 Hook：强制清掉后面跟着的 "..."、修复乱码，并汉化主界面底部 3 条机型信息！
@@ -201,38 +228,4 @@ jobs:
 
         for c in subprocess.check_output(["git", "rev-list", "HEAD"], text=True).splitlines():
             mk = subprocess.check_output(["git", "show", f"{c}:Makefile"])
-            if b"\xc2\xa0" not in mk and b"extraneous" not in mk and len(mk.splitlines()) > 120:
-                cmk = mk.decode("utf-8", errors="ignore").replace("\r\n", "\n")
-                if "font_chs.o" not in cmk: cmk = cmk.replace("font_uLE.o", "font_uLE.o font_chs.o")
-                open("Makefile", "w", encoding="utf-8", newline="\n").write(cmk)
-                break
-        EOF
-        chmod +x scripts/ci/resolve_make_args.sh
-
-    - name: Generate Full CJK Font (src/font_chs.c)
-      run: |
-        python3 gen_chs_font.py
-
-    - name: Compile wLaunchELF
-      run: |
-        DS34_FLAG=0
-        if [ "${{ matrix.pad_profile }}" = "ds34" ]; then
-          DS34_FLAG=1
-        fi
-        make clean || true
-        make rebuild ETH=0 UDPFS=0 EXFAT=1 MMCE=0 MX4SIO=0 DVRP=0 XFROM=0 DS34=$DS34_FLAG DEBUG=0 PPC_UART=0 ${{ github.event.inputs.make_args }}
-
-    - name: Rename output ELF for variant
-      run: |
-        set -- BOOT*.ELF
-        if [ "$1" = 'BOOT*.ELF' ]; then
-          exit 1
-        fi
-        cp "$1" "WLE-${{ matrix.variant_name }}.ELF"
-
-    - name: Upload variants artifact ELF
-      uses: actions/upload-artifact@v4
-      with:
-        name: "WLE-${{ matrix.variant_name }}"
-        path: |
-          WLE-${{ matrix.variant_name }}.ELF
+            if
